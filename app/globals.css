@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* KaTeX styles for maths rendered by @streamdown/math. The plugin reports
+   this path from getStyles() but does not inject it; without it, rendered
+   maths appears as unstyled markup. */
+@import "katex/dist/katex.min.css";
 @source "../node_modules/streamdown/dist/*.js";
 
 @theme inline {
@@ -95,4 +99,29 @@ button,
 input,
 textarea {
   font: inherit;
+}
+
+/* Streamdown parses `$$...$$` as text math rather than a math block, so KaTeX
+   never applies its own `.katex-display` treatment and standalone equations
+   render at inline size, jammed against the surrounding prose. Give a paragraph
+   whose only content is one formula the block treatment it should have had:
+   centred, roomier, and slightly larger. Inline maths inside a sentence is
+   untouched, because such a paragraph also contains text nodes. */
+.prose-math-block,
+p:has(> .katex:only-child):not(:has(> :not(.katex))) {
+  display: flex;
+  justify-content: center;
+  margin-block: 1.15em;
+  overflow-x: auto;
+}
+
+p:has(> .katex:only-child):not(:has(> :not(.katex))) > .katex {
+  font-size: 1.18em;
+}
+
+/* Long formulae must scroll inside their own box rather than widening the
+   message and forcing the whole transcript to scroll sideways. */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
 }

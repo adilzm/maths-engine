@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { cn } from "@/lib/utils";
 import { cjk } from "@streamdown/cjk";
 import { code } from "@streamdown/code";
-import { math } from "@streamdown/math";
+import { createMathPlugin } from "@streamdown/math";
 import { mermaid } from "@streamdown/mermaid";
 import type { UIMessage } from "ai";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
@@ -270,6 +270,18 @@ export const MessageBranchPage = ({ className, ...props }: MessageBranchPageProp
 };
 
 export type MessageResponseProps = ComponentProps<typeof Streamdown>;
+
+/**
+ * `singleDollarTextMath` defaults to false, which leaves inline `$x^2$` on the
+ * page as literal dollar signs. The agent's instructions tell it to use `$...$`
+ * for inline maths, so this has to be on or every inline expression leaks
+ * delimiters. Display `$$...$$` works either way.
+ *
+ * KaTeX's stylesheet is imported in app/globals.css — the plugin reports the
+ * path via getStyles() but does not inject it, and without it rendered maths is
+ * unstyled markup.
+ */
+const math = createMathPlugin({ singleDollarTextMath: true });
 
 const streamdownPlugins = { cjk, code, math, mermaid };
 
