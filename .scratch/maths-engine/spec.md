@@ -126,6 +126,10 @@ Results are narrowed to finite real numbers. Booleans, matrices, complex numbers
 
 **Tooling.** No unit-test runner is currently installed. Add one for seam 1 (vitest, or `node:test` with native type stripping if avoiding the dependency matters more than ergonomics). Seam 2 needs an `evals/` directory with exactly one `evals.config.ts` at its root, run via the existing `eval` script. The eval directory does not exist yet.
 
+**Running the evals.** The suite must run with `--max-concurrency 1` on a free-tier gateway model. At the default concurrency of 8 the runs fail with `GatewayRateLimitError` and look like behavioural regressions; the same evals pass serially. Paid credits remove the need.
+
+**Two assertions were wrong on first contact, and the agent was right.** The assessed-work eval matched on the word "method" while the agent said "apply the same three steps to your equation"; the eigenvalue eval asserted a refusal for something the agent correctly derived. Both were loosened. Expect behavioural assertions to need one round of contact with reality before they mean anything — and check whether the agent is right before changing the agent.
+
 **Prior art.** There is none in this repo — it is a fresh scaffold, and this spec establishes the pattern. Follow the bundled eve eval documentation for structure: one eval per `.eval.ts` file, file path as identity, `defineEval` with an async `test(t)`. Prefer deterministic scoped assertions (`calledTool`, `notCalledTool`, `messageIncludes`, `toolOrder`) and reach for `t.judge.autoevals.closedQA` only for genuinely free-form criteria such as "asked whether the student wanted it solved". Note that `calledTool` and `usedNoTools` are mutually exclusive in one run. The ask-before-solving turn is *not* a human-in-the-loop park, so `t.parked()` is the wrong assertion for it — the agent simply stops and asks in text.
 
 **Judge assertions are soft by default** and must be given an explicit threshold to gate. The behaviours worth gating are the iron rule and the no-solve-on-translation rule; tone and phrasing should stay soft so cosmetic drift does not fail CI.
@@ -135,7 +139,7 @@ Results are narrowed to finite real numbers. Booleans, matrices, complex numbers
 ## Out of Scope
 
 - Series, Taylor and Laurent expansions. No working library support; deliberately cut.
-- Matrix decompositions — eigenvalues, SVD, LU — and linear algebra generally.
+- Matrix decompositions — SVD, LU — and linear algebra generally as a dedicated capability. Note the correction found by eval: small eigenvalue problems *are* reachable, because the agent composes `symbolic` to solve the characteristic polynomial. Composition reaches further than the tool list suggests, so "no dedicated tool" must not be read as "the agent will refuse".
 - Statistical distributions, hypothesis tests and probability tables.
 - Differential equations, ordinary or partial.
 - Multivariable and contour integration.
