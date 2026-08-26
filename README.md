@@ -104,14 +104,18 @@ npm install
 
 ### The one environment variable
 
-The agent needs credentials for the [Vercel AI Gateway](https://vercel.com/docs/ai-gateway). Either:
+The agent needs a [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) credential. Either works:
 
-- **`AI_GATEWAY_API_KEY`** — create a key in the Vercel dashboard and put it in `.env.local`, or
-- link the project instead, which writes a `VERCEL_OIDC_TOKEN` into `.env.local` for you:
+- Set **`AI_GATEWAY_API_KEY`** in `.env.local`, using a key created in the Vercel dashboard.
+- Or link the directory to a Vercel project, which pulls that project's environment and lands an AI Gateway credential — `VERCEL_OIDC_TOKEN` or `AI_GATEWAY_API_KEY`, whichever the project has — in `.env.local` for you:
 
 ```bash
 npx eve link
 ```
+
+**Whichever you choose, the Vercel account behind the credential needs AI Gateway billing enabled.** With no payment method on file, every model call fails with `customer_verification_required` and the chat accepts a message before erroring — the app itself looks fine, so this is easy to misread as a bug in the project.
+
+`VERCEL_OIDC_TOKEN` is also short-lived. Once it expires the failure changes to `authentication_error`; re-run `npx eve link` to refresh it.
 
 `.env.local` is gitignored and must stay that way.
 
