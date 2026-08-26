@@ -2,7 +2,12 @@ import nerdamerDefault from "nerdamer-prime";
 import { MathInputError } from "#lib/safe-math.js";
 
 /** What we actually use from nerdamer, typed loosely where its own types are incomplete. */
-type NerdamerExpr = { toString(): string; toTeX(): string; simplify(): NerdamerExpr };
+type NerdamerExpr = {
+  toString(): string;
+  toTeX(): string;
+  simplify(): NerdamerExpr;
+  sub(variable: string, value: string): NerdamerExpr;
+};
 type NerdamerApi = ((expression: string) => NerdamerExpr) & {
   diff(expression: string, variable: string): NerdamerExpr;
   integrate(expression: string, variable: string): NerdamerExpr;
@@ -32,6 +37,7 @@ export const SYMBOLIC_OPERATIONS = [
   "differentiate",
   "integrate",
   "limit",
+  "taylor",
 ] as const;
 
 export type SymbolicOperation = (typeof SYMBOLIC_OPERATIONS)[number];
@@ -108,13 +114,105 @@ function looksUnevaluated(operation: SymbolicOperation, result: string): boolean
   return false;
 }
 
+export const DEFAULT_TAYLOR_ORDER = 4;
+
+/** Beyond this, repeated differentiation produces expressions too large to be useful. */
+const MAX_TAYLOR_ORDER = 10;
+
+/**
+ * Taylor expansion built from repeated differentiation.
+ *
+ * nerdamer has no working series function — asked for one it returns the call
+ * unparsed — so the series is assembled here from the definition:
+ *
+ *   f(a) + f'(a)(x-a) + f''(a)(x-a)^2/2! + …
+ *
+ * Each derivative is taken symbolically and then evaluated at the point, which
+ * keeps every coefficient exact rather than fitted.
+ */
+function taylorSeries(
+  expression: string,
+  variable: string,
+  point: string,
+  order: number,
+): SymbolicResult {
+  if (!Number.isInteger(order) || order < 0 || order > MAX_TAYLOR_ORDER) {
+    throw new MathInputError(
+      `The order must be a whole number between 0 and ${MAX_TAYLOR_ORDER}.`,
+    );
+  }
+
+  const terms: string[] = [];
+  let derivative = expression;
+  let factorial = 1;
+
+  for (let degree = 0; degree <= order; degree += 1) {
+    if (degree > 0) {
+      factorial *= degree;
+    }
+
+    // Substitute the point into this derivative to get the coefficient.
+    const atPoint = nerdamer(`(${derivative})`).sub(variable, point);
+    const coefficient = String(atPoint);
+
+    if (!isUsableCoefficient(coefficient)) {
+      throw new MathInputError(
+        `Cannot expand "${expression}" about ${variable} = ${point}: the ` +
+          `${ordinal(degree)} derivative is not defined there, so the series does not exist.`,
+      );
+    }
+
+    if (coefficient !== "0") {
+      const power =
+        degree === 0
+          ? ""
+          : point === "0"
+            ? `*${variable}^${degree}`
+            : `*(${variable}-(${point}))^${degree}`;
+      terms.push(`(${coefficient})${power}/${factorial}`);
+    }
+
+    if (degree < order) {
+      derivative = String(nerdamer.diff(derivative, variable));
+    }
+  }
+
+  // An expansion whose every coefficient vanished is just zero.
+  const assembled = terms.length > 0 ? terms.join("+") : "0";
+  const simplified = nerdamer(assembled).simplify();
+
+  return {
+    input: expression,
+    latex: simplified.toTeX(),
+    note:
+      `Taylor expansion about ${variable} = ${point}, up to the ` +
+      `${ordinal(order)} order term. Terms beyond that are omitted, so this ` +
+      "agrees with the function near the point and drifts away from it.",
+    operation: "taylor",
+    result: String(simplified),
+    unevaluated: false,
+  };
+}
+
+/** A coefficient is unusable if the substitution left it undefined or unresolved. */
+function isUsableCoefficient(coefficient: string): boolean {
+  if (coefficient.length === 0) return false;
+  return !/undefined|nan|infinity|Infinity/i.test(coefficient);
+}
+
+function ordinal(value: number): string {
+  const names = ["zeroth", "first", "second", "third", "fourth", "fifth"];
+  return names[value] ?? `${value}th`;
+}
+
 export function runSymbolic(args: {
   readonly operation: SymbolicOperation;
   readonly expression: string;
   readonly variable?: string;
   readonly point?: string;
+  readonly order?: number;
 }): SymbolicResult {
-  const { operation, expression, variable = "x", point } = args;
+  const { operation, expression, variable = "x", point, order } = args;
   assertAcceptable(expression);
 
   let value: NerdamerExpr;
@@ -145,6 +243,14 @@ export function runSymbolic(args: {
       value = nerdamer.limit(expression, variable, point.trim());
       break;
     }
+    case "taylor": {
+      if (point === undefined) {
+        throw new MathInputError("A Taylor expansion needs a 'point' to expand about.");
+      }
+      assertValidPoint(point);
+      return taylorSeries(expression, variable, point.trim(), order ?? DEFAULT_TAYLOR_ORDER);
+    }
+
     case "solve": {
       // solveEquations accepts an equation or a bare expression treated as = 0.
       const solutions = nerdamer.solveEquations(expression, variable);

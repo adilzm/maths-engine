@@ -147,14 +147,14 @@ describe("every operation", () => {
       "differentiate",
       "integrate",
       "limit",
+      "taylor",
     ]);
   });
 
-  // Series was cut because the library returns it unparsed. This test pins the
-  // absence so nobody re-adds it without checking the library actually works.
-  it("does not advertise a series or Taylor operation", () => {
+  // nerdamer's own series function returns unparsed, so `taylor` is built here
+  // from repeated differentiation. `series` remains absent.
+  it("does not advertise a general series operation", () => {
     expect(SYMBOLIC_OPERATIONS).not.toContain("series");
-    expect(SYMBOLIC_OPERATIONS).not.toContain("taylor");
   });
 });
 
@@ -195,5 +195,64 @@ describe("input that must not reach the parser as syntax", () => {
     expect(() => runSymbolic({ operation: "simplify", expression: "defint(x,0,1)" })).toThrow(
       /does not support 'defint'/i,
     );
+  });
+});
+
+describe("taylor", () => {
+  // Previously absent: nerdamer has no series function, so this is built from
+  // repeated differentiation. The point of these tests is that the coefficients
+  // are right, not that the string matches a particular arrangement.
+  it("expands e^x about 0", () => {
+    const { result } = runSymbolic({
+      operation: "taylor",
+      expression: "e^x",
+      point: "0",
+      order: 4,
+    });
+    // 1 + x + x^2/2 + x^3/6 + x^4/24
+    expectEquivalent(result, "1 + x + x^2/2 + x^3/6 + x^4/24", [-0.4, 0.2, 0.5]);
+  });
+
+  it("expands cos about 0, with no odd-power terms", () => {
+    const { result } = runSymbolic({
+      operation: "taylor",
+      expression: "cos(x)",
+      point: "0",
+      order: 4,
+    });
+    expectEquivalent(result, "1 - x^2/2 + x^4/24", [-0.5, 0.3, 0.8]);
+  });
+
+  it("expands about a non-zero point", () => {
+    const { result } = runSymbolic({
+      operation: "taylor",
+      expression: "x^3",
+      point: "1",
+      order: 3,
+    });
+    // A cubic's third-order expansion about any point is exact.
+    expectEquivalent(result, "x^3", [0.5, 1.2, 2]);
+  });
+
+  it("requires a point to expand about", () => {
+    expect(() => runSymbolic({ operation: "taylor", expression: "e^x", order: 3 })).toThrow(
+      /point/i,
+    );
+  });
+
+  it("rejects an order beyond the supported range", () => {
+    expect(() =>
+      runSymbolic({ operation: "taylor", expression: "e^x", point: "0", order: 20 }),
+    ).toThrow(/order/i);
+  });
+
+  it("refuses a function undefined at the expansion point", () => {
+    expect(() =>
+      runSymbolic({ operation: "taylor", expression: "log(x)", point: "0", order: 3 }),
+    ).toThrow();
+  });
+
+  it("is now advertised, unlike before", () => {
+    expect(SYMBOLIC_OPERATIONS).toContain("taylor");
   });
 });
