@@ -71,6 +71,41 @@ function format(value: unknown): string {
   return typeof value === "number" ? String(Number(value.toFixed(4))) : String(value ?? "");
 }
 
+/**
+ * Recharts' default tooltip hard-codes `background: #fff` inline while leaving
+ * its text colour to be inherited. Under this app's dark theme the inherited
+ * colour is near-white, so the default renders as white text on a white box —
+ * a blank white rectangle. Supplying our own content is the fix: it takes the
+ * theme's popover tokens for both surface and text, so it stays legible in
+ * light and dark alike.
+ */
+function PlotTooltip({
+  active,
+  label,
+  payload,
+}: {
+  readonly active?: boolean;
+  readonly label?: unknown;
+  readonly payload?: readonly { readonly value?: unknown }[];
+}) {
+  if (!active || !payload || payload.length === 0) {
+    return null;
+  }
+
+  const y = payload[0]?.value;
+
+  return (
+    <div className="rounded-md border bg-popover px-2.5 py-1.5 text-popover-foreground text-xs shadow-md">
+      <div className="font-mono tabular-nums">x = {format(label)}</div>
+      <div className="font-mono tabular-nums">
+        {/* A null y is a sampled gap — an asymptote or a point outside the
+            domain — which is worth naming rather than rendering as blank. */}
+        y = {y === null || y === undefined ? "undefined" : format(y)}
+      </div>
+    </div>
+  );
+}
+
 export function PlotChart({ plot }: { readonly plot: PlotOutput }) {
   const [yLow, yHigh] = visibleYDomain(plot.points);
   const showsZeroLine = yLow <= 0 && yHigh >= 0;
@@ -103,10 +138,7 @@ export function PlotChart({ plot }: { readonly plot: PlotOutput }) {
               tickFormatter={(value: number) => String(Number(value.toFixed(2)))}
               type="number"
             />
-            <Tooltip
-              formatter={(value) => [format(value), "y"]}
-              labelFormatter={(label) => `x = ${format(label)}`}
-            />
+            <Tooltip content={<PlotTooltip />} />
 
             {showsZeroLine ? <ReferenceLine className="stroke-muted-foreground" y={0} /> : null}
 
