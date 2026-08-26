@@ -3,7 +3,7 @@
 import type { UserContent } from "ai";
 import { useEveAgent } from "eve/react";
 import { AlertCircleIcon, BrainIcon, PlusIcon, SquareIcon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Conversation,
   ConversationContent,
@@ -19,8 +19,10 @@ import {
 } from "@/components/ai-elements/prompt-input";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Button } from "@/components/ui/button";
+import { browserStorage, recordChat, titleFromMessage } from "@/lib/chat-index";
 import { cn } from "@/lib/utils";
 import { AgentMessage } from "./agent-message";
+import { ChatSidebar, notifyChatsChanged } from "./chat-sidebar";
 
 const AGENT_NAME = "maths-engine";
 
@@ -32,6 +34,12 @@ export function AgentChat({
   readonly sessionless?: boolean;
 }) {
   const [cancellationError, setCancellationError] = useState<string>();
+
+  // The opening message becomes the chat's title, but the session it belongs to
+  // does not exist until that message is sent — so hold the text until
+  // onSessionChange hands us an id to file it under.
+  const openingMessage = useRef<string | undefined>(undefined);
+
   const agent = useEveAgent({
     initialSession:
       sessionId === undefined
@@ -50,6 +58,15 @@ export function AgentChat({
           "",
           `/s/${encodeURIComponent(session.sessionId)}`,
         );
+
+        // Only chats started here are indexed. Opening someone else's shared
+        // link does not silently add it to your list.
+        recordChat(browserStorage(), {
+          id: session.sessionId,
+          startedAt: Date.now(),
+          title: titleFromMessage(openingMessage.current ?? ""),
+        });
+        notifyChatsChanged();
       }
     },
   });
@@ -82,6 +99,9 @@ export function AgentChat({
     if ((text.length === 0 && message.files.length === 0) || isRestoring) return;
 
     setCancellationError(undefined);
+    if (openingMessage.current === undefined) {
+      openingMessage.current = text;
+    }
     const options = isBusy ? { turnPolicy: "steer" as const } : undefined;
 
     if (message.files.length === 0) {
@@ -123,7 +143,15 @@ export function AgentChat({
   );
 
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
+    <div className="flex h-dvh overflow-hidden bg-background text-foreground">
+      <ChatSidebar activeSessionId={activeSessionId} />
+
+      {/*
+        `relative` matters: the header and composer below are positioned against
+        this element rather than the viewport, so they centre on the conversation
+        instead of being pushed off-centre by the sidebar.
+      */}
+      <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
       {showConversationLayout ? (
         <ChatHeader canStartNewChat={activeSessionId !== undefined} />
       ) : null}
@@ -169,7 +197,7 @@ export function AgentChat({
         className={cn(
           "mx-auto w-full px-4 sm:px-6",
           showConversationLayout
-            ? "fixed bottom-0 left-1/2 z-20 max-w-3xl -translate-x-1/2 bg-gradient-to-t from-background via-background to-transparent pt-4 pb-6"
+            ? "absolute bottom-0 left-1/2 z-20 max-w-3xl -translate-x-1/2 bg-gradient-to-t from-background via-background to-transparent pt-4 pb-6"
             : "flex max-w-xl flex-1 flex-col items-center justify-center gap-8 pb-[10vh]",
         )}
       >
@@ -180,7 +208,8 @@ export function AgentChat({
         )}
         <div className="w-full">{composer}</div>
       </div>
-    </main>
+      </main>
+    </div>
   );
 }
 
@@ -205,13 +234,14 @@ function ErrorMessage({ message }: { readonly message: string }) {
 
 function ChatHeader({ canStartNewChat }: { readonly canStartNewChat: boolean }) {
   return (
-    <header className="pointer-events-none fixed top-0 right-0 left-0 z-20 h-14">
+    <header className="pointer-events-none absolute top-0 right-0 left-0 z-20 h-14">
       <div className="relative mx-auto flex h-full w-full max-w-3xl items-center justify-center bg-background px-24">
         <span className="truncate text-muted-foreground text-sm">{AGENT_NAME}</span>
         {canStartNewChat ? (
           <Button
+            // Hidden on wide screens, where the sidebar already offers this.
             aria-label="Start a new chat"
-            className="pointer-events-auto fixed top-2 right-6"
+            className="pointer-events-auto absolute top-2 right-6 lg:hidden"
             onClick={() => window.location.assign("/s")}
             size="sm"
             type="button"
