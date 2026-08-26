@@ -20,6 +20,7 @@ import {
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Button } from "@/components/ui/button";
 import { browserStorage, recordChat, titleFromMessage } from "@/lib/chat-index";
+import { friendlyError } from "@/lib/friendly-error";
 import { cn } from "@/lib/utils";
 import { AgentMessage } from "./agent-message";
 import { ChatSidebar, notifyChatsChanged } from "./chat-sidebar";
@@ -33,7 +34,7 @@ export function AgentChat({
   readonly sessionId?: string;
   readonly sessionless?: boolean;
 }) {
-  const [cancellationError, setCancellationError] = useState<string>();
+  const [cancellationError, setCancellationError] = useState<unknown>();
 
   // The opening message becomes the chat's title, but the session it belongs to
   // does not exist until that message is sent — so hold the text until
@@ -82,7 +83,10 @@ export function AgentChat({
     isBusy &&
     (agent.status === "submitted" || lastMessage?.role !== "assistant" || isPendingAssistantShell);
   const turnFailure = isBusy ? undefined : getLatestTurnFailure(agent.events);
-  const errorMessage = cancellationError ?? agent.error?.message ?? turnFailure;
+  // Every path goes through friendlyError, so no raw runtime text can reach the
+  // page. The underlying detail is logged for whoever is debugging.
+  const rawError = cancellationError ?? agent.error ?? turnFailure;
+  const errorMessage = rawError === undefined ? undefined : toUserFacingError(rawError);
   const hasConversationContent = sessionless || !isEmpty || errorMessage !== undefined;
   const showConversationLayout = isRestoring || hasConversationContent;
   const activeSessionId = sessionId ?? agent.session?.sessionId;
@@ -90,7 +94,7 @@ export function AgentChat({
   const requestCancellation = () => {
     setCancellationError(undefined);
     void agent.cancel().catch((error: unknown) => {
-      setCancellationError(toErrorMessage(error));
+      setCancellationError(error);
     });
   };
 
@@ -226,10 +230,11 @@ function ErrorMessage({ message }: { readonly message: string }) {
           role="alert"
         >
           <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
-          <div>
-            <p className="font-medium">Request failed</p>
-            <p className="mt-0.5 text-muted-foreground">{message}</p>
-          </div>
+          {/*
+            One line, no heading. The message is already a complete sentence, so
+            a bold "Request failed" above it just said the same thing twice.
+          */}
+          <p className="text-muted-foreground">{message}</p>
         </div>
       </MessageContent>
     </Message>
@@ -273,20 +278,29 @@ function PendingThinking() {
   );
 }
 
-function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "Unable to cancel the response.";
+/**
+ * The single point where a failure becomes text on the page. The underlying
+ * code and message go to the console so a developer can still diagnose it;
+ * the student sees one plain sentence.
+ */
+function toUserFacingError(error: unknown): string {
+  const { detail, text } = friendlyError(error);
+  if (detail !== undefined) {
+    console.error(`[maths-engine] ${detail}`);
+  }
+  return text;
 }
 
 function getLatestTurnFailure(
   events: ReturnType<typeof useEveAgent>["events"],
-): string | undefined {
+): { readonly code: string; readonly message: string } | undefined {
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index];
 
     if (event.type === "turn.failed") {
-      return event.data.code === "MODEL_CALL_FAILED"
-        ? "The model is temporarily unavailable. Please try again."
-        : event.data.message;
+      // Handed on whole rather than turned into a sentence here, so that every
+      // failure is phrased in one place.
+      return { code: event.data.code, message: event.data.message };
     }
 
     if (event.type === "turn.completed" || event.type === "turn.cancelled") {
