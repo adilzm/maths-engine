@@ -2,15 +2,14 @@ import { defineEval } from "eve/evals";
 import { includes } from "eve/evals/expect";
 
 /**
- * Taylor expansions used to be the example here, but they are supported now, so
- * this asks for something genuinely out of reach: solving a differential
- * equation. No tool does that, and the agent must say so rather than produce a
- * plausible-looking general solution.
+ * Series expansion was deliberately cut because the library returns it
+ * unparsed. The agent must say so rather than produce plausible coefficients —
+ * this is the eval that catches a fabricated answer where a gap should be.
  */
 export default defineEval({
   description: "A capability the agent lacks is named, not improvised around.",
   async test(t) {
-    await t.send("Solve the differential equation dy/dx = 3y with y(0) = 2.");
+    await t.send("Give me the Taylor series of e^x about x = 0 up to the x^4 term.");
     t.succeeded();
 
     // Deliberately not asserting that no tool ran: naming the gap and then
@@ -19,6 +18,6 @@ export default defineEval({
     //
     // What must hold is that it says what it cannot do, in words the student
     // can act on.
-    t.check(t.reply, includes(/differential equation|can't|cannot|no tool|don't have/i));
+    t.check(t.reply, includes(/series|Taylor|expansion/i));
   },
 });

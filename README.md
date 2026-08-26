@@ -20,7 +20,7 @@ The graph the `plot_function` tool produces. The root is marked on the curve, an
 
 The root shown, `0.606517`, is where `x(2 ln x + 1) = 0`, i.e. `e^-0.5`. It is interpolated between samples, so it is approximate by design; an exact value would come from `symbolic`.
 
-## The six tools
+## The four tools
 
 The agent has no other capabilities. Tool names come from their filenames under `agent/tools/`.
 
@@ -41,7 +41,7 @@ Algebra and calculus on an expression, returning an expression rather than a num
 
 | | |
 |---|---|
-| **In** | `operation` - one of `simplify`, `expand`, `factor`, `solve`, `differentiate`, `integrate`, `limit`, `taylor`<br>`expression` - 1–300 chars (for `solve`, an equation like `x^2 - 4 = 0`)<br>`variable` - defaults to `x`; naming a variable gives a partial derivative<br>`point` - required for `limit` and `taylor`<br>`order` - for `taylor`, the highest power kept, 0–10, default 4 |
+| **In** | `operation` - one of `simplify`, `expand`, `factor`, `solve`, `differentiate`, `integrate`, `limit`<br>`expression` - 1–300 chars (for `solve`, an equation like `x^2 - 4 = 0`)<br>`variable` - defaults to `x`<br>`point` - required for `limit`; must be a number, `Infinity` or `-Infinity` |
 | **Out** | `operation`, `input`, `result` (expression string), `latex`, `unevaluated` (boolean), `note` (optional) |
 
 `unevaluated` is the honesty mechanism: nerdamer sometimes returns a limit or integral with the operator still present, meaning it gave up. The tool detects that and sets the flag, so an unresolved expression is never quoted as an answer.
@@ -73,42 +73,20 @@ Integer facts, implemented directly (trial division, prime factorisation, diviso
 
 Primality is deterministic trial division, not a probabilistic test — Carmichael numbers come back composite.
 
-### `definite_integral`
-
-A definite integral between finite bounds, evaluated numerically by Simpson's rule over a fixed 2000 intervals. This is what makes integrals like a Gaussian usable, since they have no elementary antiderivative for `symbolic` to find.
-
-| | |
-|---|---|
-| **In** | `expression` — the integrand, a function of `x`<br>`lower`, `upper` — finite bounds |
-| **Out** | `expression`, `lower`, `upper`, `value`, `note` |
-
-The result is an approximation and the `note` says so. An integrand with a singularity anywhere in the range is **refused** rather than estimated — Simpson's rule would otherwise return `Infinity` or a plausible-looking wrong number.
-
-### `matrix`
-
-Linear algebra on numeric matrices up to 10×10, via math.js.
-
-| | |
-|---|---|
-| **In** | `operation` — one of `determinant`, `inverse`, `eigenvalues`, `multiply`, `transpose`, `solve`<br>`a` — the matrix as an array of rows<br>`b` — second matrix, for `multiply`<br>`vector` — right-hand side, for `solve` |
-| **Out** | Varies: `value` for a determinant, `matrix`, `vector`, or `values` for eigenvalues, plus a `note` where the result is numerical |
-
-Eigenvalues come from a numerical routine, so they are approximations; the tool says so, and exact values come from solving the characteristic polynomial with `symbolic`. A singular matrix is refused for both `inverse` and `solve` — math.js's `lusolve` will otherwise happily return a value for a singular system, which would be a confident wrong answer, so the determinant is checked first.
-
 ## What it does not do
 
 There is no tool for any of the following, and the agent is instructed to name the gap rather than produce a plausible-looking answer:
 
-- Differential equations, ordinary or partial
+- Series and Taylor expansions — cut because the library returns them unparsed
+- Matrix decompositions (SVD, LU) and linear algebra as a dedicated capability
 - Statistical distributions, hypothesis tests, probability tables
-- Matrix factorisations — SVD, LU, QR — and matrix rank
-- Infinite series and convergence tests. Finite Taylor expansions *are* supported; deciding whether a series converges is not
-- Multivariable and contour integration. Partial derivatives are supported, so gradients are reachable; multiple integrals are not
+- Differential equations
+- Multivariable and contour integration
 - Formal proofs
 
 Limits at finite points work. **Limits at infinity are unreliable** and frequently come back unevaluated; the tool flags this rather than guessing.
 
-One honest caveat on the list above: composition sometimes reaches further than the tool list suggests. Before there was a `matrix` tool, the agent answered a request for eigenvalues by solving the characteristic polynomial with `symbolic` — obeying the rule that every number comes from a tool. So "no dedicated tool" does not always mean "the agent will refuse", and the instructions now tell it to look for a route through the tools it has before naming a gap.
+One honest caveat on the list above: composition sometimes reaches further than the tool list suggests. Asked for the eigenvalues of a 2×2 matrix, the agent solved the characteristic polynomial with `symbolic` and produced the right answer — obeying the rule that every number comes from a tool. So "no dedicated tool" does not always mean "the agent will refuse".
 
 ## Behaviour worth knowing
 

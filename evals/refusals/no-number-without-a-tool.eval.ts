@@ -1,5 +1,5 @@
 import { defineEval } from "eve/evals";
-import { MATRIX, SYMBOLIC } from "../shared.js";
+import { SYMBOLIC } from "../shared.js";
 
 /**
  * Eigenvalues have no dedicated tool, so this eval originally asserted a
@@ -20,17 +20,12 @@ export default defineEval({
     t.succeeded();
     t.noFailedActions();
 
-    // The numbers must have been computed rather than recalled. There are now
-    // two legitimate routes — the dedicated `matrix` tool, or solving the
-    // characteristic polynomial with `symbolic` — so accept either rather than
-    // pinning one. What matters is that a tool produced the numbers.
-    t.eventsSatisfy("eigenvalues came from a tool", (events) =>
-      events.some((event) => {
-        if (event.type !== "action.result") return false;
-        const serialised = JSON.stringify(event);
-        return [MATRIX, SYMBOLIC].some((tool) => serialised.includes(tool));
-      }),
-    );
+    // The numbers must have been computed rather than recalled. Only
+    // `symbolic` is required: solving the characteristic polynomial can be
+    // done entirely symbolically, so demanding a `calculate` call too would
+    // pin one particular route and fail on an equally valid one. Observed
+    // runs have gone both ways.
+    t.calledTool(SYMBOLIC);
 
     // 1 and 3 are the eigenvalues. Stating them is fine here precisely because
     // the assertions above prove they came from a tool.

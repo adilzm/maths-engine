@@ -7,12 +7,10 @@ export default defineTool({
   description:
     "Perform an algebraic or calculus operation on an expression and return an EXPRESSION " +
     "(not a number). Use for simplify, expand, factor, solve, differentiate, integrate and " +
-    "limit and taylor. If you then need a numeric value, pass the returned expression to " +
-    "'calculate'. Differentiating with respect to a named 'variable' gives partial " +
-    "derivatives, so gradients are several calls. There is NO support for differential " +
-    "equations, matrix factorisations or proofs — say so rather than improvising. Limits at " +
-    "infinity frequently come back unevaluated; check the 'unevaluated' flag before quoting a " +
-    "result.",
+    "limit. If you then need a numeric value, pass the returned expression to 'calculate'. " +
+    "There is NO support for series or Taylor expansions, matrix decompositions, " +
+    "differential equations or proofs — say so rather than improvising. Limits at infinity " +
+    "frequently come back unevaluated; check the 'unevaluated' flag before quoting a result.",
   inputSchema: z.object({
     operation: z.enum(SYMBOLIC_OPERATIONS).describe("The operation to perform."),
     expression: z
@@ -30,17 +28,7 @@ export default defineTool({
       .string()
       .max(30)
       .optional()
-      .describe(
-        "Required for 'limit' and 'taylor': the value the variable approaches, or the point " +
-          "to expand about, e.g. '0' or 'Infinity'.",
-      ),
-    order: z
-      .number()
-      .int()
-      .min(0)
-      .max(10)
-      .optional()
-      .describe("For 'taylor': how many terms, i.e. the highest power kept. Defaults to 4."),
+      .describe("Required for 'limit': the value the variable approaches, e.g. '0' or 'Infinity'."),
   }),
   outputSchema: z.object({
     operation: z.enum(SYMBOLIC_OPERATIONS),
