@@ -204,6 +204,10 @@ export function AgentChat({
         {showConversationLayout ? null : (
           <div className="flex flex-col items-center gap-3 text-center">
             <h1 className="font-medium text-5xl tracking-tighter">{AGENT_NAME}</h1>
+            <p className="max-w-lg text-balance text-muted-foreground text-sm">
+              A maths tutor that explains the method. Every number comes from a tool it calls, never
+              from memory.
+            </p>
           </div>
         )}
         <div className="w-full">{composer}</div>
