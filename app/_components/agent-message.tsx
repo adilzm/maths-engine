@@ -38,6 +38,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { asPlotOutput, PlotChart } from "./plot-chart";
+import { asSearchOutput, RetrievedChunks } from "./retrieved-chunks";
 
 export type AgentInputResponse = {
   readonly optionId?: string;
@@ -130,6 +131,16 @@ function AgentMessagePart({
             onInputResponses={onInputResponses}
           />
         );
+      }
+
+      // A finished search_documents call shows what was retrieved: each passage,
+      // its score and the file it came from. Collapsed by default, because the
+      // passages are long and mostly of interest when checking the citation.
+      if (part.toolName === "search_documents" && part.state === "output-available") {
+        const search = asSearchOutput(part.output);
+        if (search) {
+          return <RetrievedChunks output={search} />;
+        }
       }
 
       // A finished plot_function call renders as a graph. The tool call itself

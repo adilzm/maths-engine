@@ -20,7 +20,7 @@ The graph the `plot_function` tool produces. The root is marked on the curve, an
 
 The root shown, `0.606517`, is where `x(2 ln x + 1) = 0`, i.e. `e^-0.5`. It is interpolated between samples, so it is approximate by design; an exact value would come from `symbolic`.
 
-## The four tools
+## The five tools
 
 The agent has no other capabilities. Tool names come from their filenames under `agent/tools/`.
 
@@ -73,6 +73,59 @@ Integer facts, implemented directly (trial division, prime factorisation, diviso
 
 Primality is deterministic trial division, not a probabilistic test — Carmichael numbers come back composite.
 
+### `search_documents`
+
+Retrieval over a Cloudflare Vectorize index of real exam material — Edexcel
+A-level mark schemes and the subject specification. The pipeline that built the
+index lives in a separate project (`gai-rag-skeleton`); this tool is only the
+query half, ported from that project's `scripts/cf.ts` and `scripts/query.ts`.
+
+| | |
+|---|---|
+| **In** | `question` — natural language, 1–300 chars<br>`source` — optional exact filename to search within, e.g. `2024 P2.pdf`<br>`topK` — 1–8, default 5 |
+| **Out (to the UI)** | Each passage with its `score`, `source`, `chunkIndex` and full `text`, plus `topScore`, `belowFloor` and `duplicatesCollapsed` |
+| **Out (to the model)** | The passages and their filenames, with the citation rules — but **not** the scores |
+
+The scores are withheld from the model deliberately. They only mean anything
+against measured bands for this corpus, and a model handed `0.73` will treat it
+as a confidence. The floor comparison is made in the tool and only its
+conclusion is passed on. The UI shows the numbers, where a human can weigh them.
+
+**The measured bands**, from this corpus rather than borrowed:
+
+| Question | Score |
+|---|---|
+| Off-topic (`what is the capital of France`) | 0.46 – 0.49 |
+| Solution-seeking (`show me the working`) | 0.72 – 0.75 |
+| Marking or spec prose (`how are marks awarded`) | 0.79 – 0.82 |
+
+`RELEVANCE_FLOOR` is 0.62, which sits in an empty gap between the first band and
+the others. Below it the model is told the documents do not cover the question.
+Clearing it does **not** mean the answer is present: a question about the formula
+booklet scored 0.7292 against a passage that did not contain the formulas.
+
+**Near-duplicates are collapsed.** Every mark scheme opens with the same General
+Marking Guidance page, so a marking question used to return five copies of it
+from five different papers — one passage filling every slot. Comparison is by
+word-shingle *containment*, not Jaccard: the copies are offset because chunk
+boundaries fall differently in each paper, so two chunks that are 66% identical
+score 0.48 by Jaccard and 0.66 by containment. A real marking query now collapses
+around nine duplicates and fills those slots with distinct passages.
+
+**What it is bad at.** Worked solutions. PDF extraction flattens mathematical
+layout, so the algebra in a mark scheme arrives as text like
+`=+...*h²* ( *c*) 2*h²*`, while the examiner's prose about marking survives
+intact. Retrieval therefore surfaces *how marks are awarded* reliably and *how
+the question is solved* poorly. The agent is instructed to quote passages
+verbatim and never tidy them, because smoothing that into clean mathematics
+would invent content no document contains — the same failure as inventing a
+number.
+
+The agent is also instructed that a number inside a passage belongs to that
+paper's question, is never restated as a result, and is never fed to
+`calculate`. The iron rule is unchanged: stated numbers still come from
+`calculate`, `symbolic` or `number_theory`.
+
 ## What it does not do
 
 There is no tool for any of the following, and the agent is instructed to name the gap rather than produce a plausible-looking answer:
@@ -113,6 +166,25 @@ GOOGLE_GENERATIVE_AI_API_KEY=...
 
 in `.env.local`. That variable name is the one `@ai-sdk/google` reads by
 default, so nothing else needs configuring.
+
+Document search needs three more, from the Cloudflare account holding the
+Vectorize index:
+
+```
+CF_ACCOUNT_ID=...
+CF_API_TOKEN=...
+CF_VECTORIZE_INDEX=...
+```
+
+The token needs **Workers AI: Read** (to embed the question) and **Vectorize:
+Edit** on that account. Without these three the four maths tools still work and
+only `search_documents` fails, with a message naming the missing variables —
+credentials are read per call rather than at import, so a missing key cannot
+take down the agent.
+
+These are read at runtime, so a deployment needs them set in its own environment
+(for Vercel, the project's environment variables) — `.env.local` never leaves
+the machine.
 
 `.env.local` is gitignored and must stay that way.
 
