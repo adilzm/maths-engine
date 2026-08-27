@@ -155,9 +155,9 @@ Requires **Node.js 24+**.
 npm install
 ```
 
-### The one environment variable
+### Environment variables
 
-The agent calls Google directly, so the only credential it needs is a [Gemini
+The agent calls Google directly, so the chat needs one credential - a [Gemini
 API key](https://aistudio.google.com/apikey):
 
 ```
@@ -182,11 +182,43 @@ only `search_documents` fails, with a message naming the missing variables —
 credentials are read per call rather than at import, so a missing key cannot
 take down the agent.
 
-These are read at runtime, so a deployment needs them set in its own environment
-(for Vercel, the project's environment variables) — `.env.local` never leaves
-the machine.
+`.env.local` is gitignored, must stay that way, and never leaves the machine — a
+deployment needs its own copy of these variables.
 
-`.env.local` is gitignored and must stay that way.
+### Deploying, and the environment-variable trap
+
+```bash
+npx eve deploy
+```
+
+**Vercel captures environment variables when a deployment is created, not when a
+request arrives.** Adding or changing one does nothing to a deployment that
+already exists. So the sequence that looks obviously correct — deploy, then add
+the variables in the dashboard, then query — leaves the live agent reporting the
+variables as missing while the dashboard plainly shows them present. Add them
+first, or redeploy afterwards.
+
+The variables must be scoped to **Production**, since that is the environment a
+production deployment reads. To check what is set and where, without revealing
+any values:
+
+```bash
+npx vercel env ls
+```
+
+**`eve deploy` overwrites `.env.local`.** It pulls the Vercel project's
+`development` environment into the file on every run, which re-adds a fresh
+`VERCEL_OIDC_TOKEN` — deleting that line does not stick. Keys defined only
+locally are reported as kept, and have been in practice, but that is the CLI
+being careful with a file it rewrites rather than a guarantee. If the Cloudflare
+keys ever vanish after a deploy, this is why, and the symptom is the tutor
+working while `search_documents` alone fails.
+
+The deployed agent's auth walk ends in `none()`, so it accepts anonymous
+requests. With a 20-requests-per-day model quota that is not only an access
+question: anyone with the URL can exhaust the day's allowance, after which your
+own testing fails with an error that looks like a bug. Turn on Vercel Deployment
+Protection unless the deployment is meant to be public.
 
 The model is set in `agent/agent.ts` and is currently `gemini-3.1-flash-lite`,
 passed as a provider-authored `LanguageModel` rather than a gateway id:
