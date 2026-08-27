@@ -2,7 +2,9 @@
 
 A maths tutor that explains method in prose but never performs arithmetic itself. Every number it states comes from a tool call including trivial ones, so it calls a calculator to find out what `2 + 2` is. Because the numbers are borrowed from tools rather than recalled, the tools' limits are the agent's limits, and the agent is instructed to name a gap rather than improvise a value.
 
-Built with [eve](https://eve.dev), the AI SDK, Next.js and AI Elements. The model is Gemini, called directly through `@ai-sdk/google`.
+It also searches a corpus of real exam material — Edexcel A-level mark schemes and the subject specification — and quotes passages with the filename they came from. Retrieved text is quoted rather than paraphrased, and a number inside a passage is never restated as a result, because it answers that paper's question rather than the student's.
+
+Built with [eve](https://eve.dev), the AI SDK, Next.js and AI Elements. The model is Gemini, called directly through `@ai-sdk/google`. Retrieval runs on Cloudflare — Workers AI for embeddings, Vectorize for the index — and the pipeline that built that index is a separate project.
 
 ## Screenshots
 
@@ -19,6 +21,8 @@ The graph the `plot_function` tool produces. The root is marked on the curve, an
 ![A plotted derivative with its root marked and reported features listed](docs/screenshots/derivative-plot.png)
 
 The root shown, `0.606517`, is where `x(2 ln x + 1) = 0`, i.e. `e^-0.5`. It is interpolated between samples, so it is approximate by design; an exact value would come from `symbolic`.
+
+These three were captured before the switch to Gemini and before `search_documents` existed, so there is no shot of a retrieval result yet. What they show is unchanged.
 
 ## The five tools
 
@@ -274,13 +278,17 @@ npm run dev:eve
 
 Two seams, deliberately.
 
-**The pure maths modules** — deterministic, no model, no network. 90 tests covering numeric evaluation and its refusals, each evaluator escape hatch asserted to fail closed, every symbolic operation, sampler behaviour for polynomials/asymptotes/partially-undefined functions, and the number-theory edge cases.
+**The pure modules** — deterministic, no model, no network. 141 tests covering numeric evaluation and its refusals, each evaluator escape hatch asserted to fail closed, every symbolic operation, sampler behaviour for polynomials/asymptotes/partially-undefined functions, the number-theory edge cases, the retrieval helpers (shingling, containment, near-duplicate collapsing and the relevance floor), the chat index and the error phrasing.
+
+The retrieval tests cover the pure half of `search_documents` only — the ranking and deduplication logic, with no network. Nothing tests the Cloudflare calls themselves.
 
 ```bash
 npm test
 ```
 
 **The agent's behaviour** — 14 eve evals over the whole agent, for the things only observable through the prompt: the iron rule, tool routing, translate-then-ask, and the refusals. These need model credentials.
+
+No eval covers `search_documents`. Nothing currently checks that the agent cites the source filename, quotes rather than paraphrases, or says the documents do not cover a question when the relevance floor is not cleared — which is the behaviour the tool exists to make trustworthy.
 
 ```bash
 npm run eval -- --max-concurrency 1
@@ -297,5 +305,6 @@ At 20 requests per day a full suite run does not fit in one day. To get a real b
 ## Known gaps
 
 - **No timeout on symbolic work.** nerdamer is synchronous and never evaluates input as JavaScript, so there is no code-execution path — but a pathological integrand can spin. The cheap unbounded-cost constructs are rejected; a real fix needs a worker.
-- **No authentication.** The eve auth walk ends in `none()`, so the deployed agent accepts anonymous requests. Fine for a demo, not for real users — replace it with a real provider before that.
+- **No authentication.** The eve auth walk ends in `none()`, so the deployed agent accepts anonymous requests. Fine for a demo, not for real users — replace it with a real provider before that. Two consequences worth naming: the indexed corpus is third-party copyrighted exam material, and an open deployment serves passages from it to anyone with the URL; and on a metered model quota, a stranger can exhaust the day's allowance, after which your own requests fail with an error that looks like a bug.
+- **No eval for `search_documents`.** The retrieval logic is unit-tested, but nothing checks the behaviour the tool exists for: citing the filename, quoting rather than paraphrasing, and declining when the relevance floor is not cleared.
 - **nerdamer-prime is a community fork** whose published TypeScript types disagree with its runtime behaviour in places. Verify by execution, not by types.
