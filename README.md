@@ -2,7 +2,7 @@
 
 A maths tutor that explains method in prose but never performs arithmetic itself. Every number it states comes from a tool call including trivial ones, so it calls a calculator to find out what `2 + 2` is. Because the numbers are borrowed from tools rather than recalled, the tools' limits are the agent's limits, and the agent is instructed to name a gap rather than improvise a value.
 
-Built with [eve](https://eve.dev), the AI SDK, Next.js and AI Elements.
+Built with [eve](https://eve.dev), the AI SDK, Next.js and AI Elements. The model is Gemini, called directly through `@ai-sdk/google`.
 
 ## Screenshots
 
@@ -104,22 +104,55 @@ npm install
 
 ### The one environment variable
 
-The agent needs a [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) credential. Either works:
+The agent calls Google directly, so the only credential it needs is a [Gemini
+API key](https://aistudio.google.com/apikey):
 
-- Set **`AI_GATEWAY_API_KEY`** in `.env.local`, using a key created in the Vercel dashboard.
-- Or link the directory to a Vercel project, which pulls that project's environment and lands an AI Gateway credential — `VERCEL_OIDC_TOKEN` or `AI_GATEWAY_API_KEY`, whichever the project has — in `.env.local` for you:
-
-```bash
-npx eve link
+```
+GOOGLE_GENERATIVE_AI_API_KEY=...
 ```
 
-**Whichever you choose, the Vercel account behind the credential needs AI Gateway billing enabled.** With no payment method on file, every model call fails with `customer_verification_required` and the chat accepts a message before erroring — the app itself looks fine, so this is easy to misread as a bug in the project.
-
-`VERCEL_OIDC_TOKEN` is also short-lived. Once it expires the failure changes to `authentication_error`; re-run `npx eve link` to refresh it.
+in `.env.local`. That variable name is the one `@ai-sdk/google` reads by
+default, so nothing else needs configuring.
 
 `.env.local` is gitignored and must stay that way.
 
-The model is set in `agent/agent.ts` and is currently `zai/glm-5.2`. Confirm any replacement against the live gateway catalog — an ID that is not in it will fail at startup.
+The model is set in `agent/agent.ts` and is currently `gemini-3.1-flash-lite`,
+passed as a provider-authored `LanguageModel` rather than a gateway id:
+
+```ts
+model: google("gemini-3.1-flash-lite"),
+```
+
+**The free tier is 20 requests per day, per model.** That is the binding
+constraint on this project, because the iron rule makes every turn cost several
+requests — one model round-trip per tool call. A turn that differentiates and
+then evaluates is four or five requests, so 20 a day is roughly four
+conversations. The quota is per model, so switching to another free model gives
+you a fresh 20; `gemini-3-flash-preview` is the other one that works.
+
+Two traps when choosing a model, both of which report as something other than
+what they are:
+
+- **`/v1beta/models` lists models the key cannot actually use.** Every
+  `gemini-2.5-*` id appears in that listing and then returns `404 "no longer
+  available to new users"` when called. Verify a replacement by calling it, not
+  by finding it in the catalog.
+- **The pro models return `429` with `limit: 0`**, which reads like a rate limit
+  but means the free tier does not include them at all. Only the flash models
+  are usable without billing.
+
+### Using the Vercel AI Gateway instead
+
+The gateway route still works, and is what the eval results below were measured
+on. Set **`AI_GATEWAY_API_KEY`** in `.env.local`, or run `npx eve link` to pull a
+Vercel project's credential into it, and set a gateway model id in
+`agent/agent.ts` (`model: "zai/glm-5.2"` — a plain string, no import).
+
+Two things to know if you go that way. The Vercel account behind the credential
+needs AI Gateway billing enabled; with no payment method on file every model call
+fails with `customer_verification_required` while the app itself looks fine.
+And `VERCEL_OIDC_TOKEN` is short-lived — once it expires the failure changes to
+`authentication_error`, and `npx eve link` refreshes it.
 
 ### Run
 
@@ -143,15 +176,19 @@ Two seams, deliberately.
 npm test
 ```
 
-**The agent's behaviour** — 14 eve evals over the whole agent, for the things only observable through the prompt: the iron rule, tool routing, translate-then-ask, and the refusals. These need gateway credentials.
+**The agent's behaviour** — 14 eve evals over the whole agent, for the things only observable through the prompt: the iron rule, tool routing, translate-then-ask, and the refusals. These need model credentials.
 
 ```bash
 npm run eval -- --max-concurrency 1
 ```
 
-`--max-concurrency 1` is not optional on a free-tier gateway model. At the default concurrency the runs fail with `GatewayRateLimitError`, which looks exactly like a behavioural regression.
+`--max-concurrency 1` is not optional on a free-tier model. At the default concurrency the runs fail on rate limits, which looks exactly like a behavioural regression.
 
-All 14 evals passed (43 gates) against `zai/glm-5.2`. Behavioural results do not transfer between models, so treat that as a result for that model rather than a property of the agent.
+All 14 evals passed (43 gates) against `zai/glm-5.2` through the AI Gateway. Behavioural results do not transfer between models, so treat that as a result for that model rather than a property of the agent.
+
+**The suite has not been re-validated since the switch to Gemini.** A partial run on `gemini-3-flash-preview` had 7 of 14 passing (29 gates) before the daily quota stopped it, and every one of the 7 failures was a quota error rather than a failed assertion — so it is not evidence either way. The unverified half includes the two behaviours most likely to differ between models, `word-problems/translates-then-asks` and `refusals/assessed-work-method-only`, because both are about what the agent withholds.
+
+At 20 requests per day a full suite run does not fit in one day. To get a real baseline, run it in batches on a single model across two days; splitting a suite across two different models does not produce a valid result for either.
 
 ## Known gaps
 
