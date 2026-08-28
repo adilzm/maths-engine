@@ -157,7 +157,13 @@ One honest caveat on the list above: composition sometimes reaches further than 
 
 - **Node.js 24+** (the `engines` field pins the major version).
 - **A Gemini API key**, free, from [aistudio.google.com/apikey](https://aistudio.google.com/apikey). The chat does not run without one.
-- **Optionally, a Cloudflare Vectorize index** — only for `search_documents`. There is no corpus in this repo and no shared index: you build your own with the separate ingest pipeline, pointed at your own documents. Skip it and the other four tools work normally; `search_documents` fails with a message naming the variables it wanted.
+- **Optionally, a Cloudflare Vectorize index** — only for `search_documents`. There is no corpus in this repo and no shared index: you build your own, pointed at your own documents, with the ingest pipeline at [HamadaFMahdi/gai-rag-skeleton](https://github.com/HamadaFMahdi/gai-rag-skeleton). Skip it entirely and the other four tools work normally; `search_documents` then fails with a message naming the variables it wanted.
+
+  Four things about that index have to match, and every one of them fails **silently** rather than erroring:
+
+  - **The embedding model must be `@cf/baai/bge-base-en-v1.5`** — the same one this agent embeds questions with, set in `agent/lib/document-search.ts`. Ingest with a different model and the question lands in a different vector space from the corpus, so every search returns confident nonsense. This is the worst of the four to get wrong, because the results look plausible.
+  - **768 dimensions** and **cosine** metric, both fixed when the index is created and unchangeable afterwards.
+  - **A metadata index on `source`**, if you want the per-file filter. It only applies to vectors upserted *after* it exists, so create it before ingesting or re-ingest afterwards — otherwise every filtered search returns nothing at all.
 
 Then:
 
@@ -174,8 +180,10 @@ API key](https://aistudio.google.com/apikey):
 GOOGLE_GENERATIVE_AI_API_KEY=...
 ```
 
-in `.env.local`. That variable name is the one `@ai-sdk/google` reads by
-default, so nothing else needs configuring.
+Create `.env.local` in the project root and put it there. No template is
+committed, because `.gitignore` excludes `.env*` wholesale and that pattern is
+worth keeping intact — so the file is yours to create. That variable name is the
+one `@ai-sdk/google` reads by default, so nothing else needs configuring.
 
 Document search needs three more, from the Cloudflare account holding the
 Vectorize index:
