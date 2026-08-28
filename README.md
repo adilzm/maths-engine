@@ -153,7 +153,13 @@ One honest caveat on the list above: composition sometimes reaches further than 
 
 ## Running it locally
 
-Requires **Node.js 24+**.
+### What you need first
+
+- **Node.js 24+** (the `engines` field pins the major version).
+- **A Gemini API key**, free, from [aistudio.google.com/apikey](https://aistudio.google.com/apikey). The chat does not run without one.
+- **Optionally, a Cloudflare Vectorize index** — only for `search_documents`. There is no corpus in this repo and no shared index: you build your own with the separate ingest pipeline, pointed at your own documents. Skip it and the other four tools work normally; `search_documents` fails with a message naming the variables it wanted.
+
+Then:
 
 ```bash
 npm install
@@ -161,7 +167,7 @@ npm install
 
 ### Environment variables
 
-The agent calls Google directly, so the chat needs one credential - a [Gemini
+The agent calls Google directly, so the chat needs one credential — a [Gemini
 API key](https://aistudio.google.com/apikey):
 
 ```
@@ -189,10 +195,49 @@ take down the agent.
 `.env.local` is gitignored, must stay that way, and never leaves the machine — a
 deployment needs its own copy of these variables.
 
-### Deploying, and the environment-variable trap
+### Using the Vercel AI Gateway instead
+
+The gateway route still works, and is what the eval results below were measured
+on. Set **`AI_GATEWAY_API_KEY`** in `.env.local`, or run `npx eve link` to pull a
+Vercel project's credential into it, and set a gateway model id in
+`agent/agent.ts` (`model: "zai/glm-5.2"` — a plain string, no import).
+
+Two things to know if you go that way. The Vercel account behind the credential
+needs AI Gateway billing enabled; with no payment method on file every model call
+fails with `customer_verification_required` while the app itself looks fine.
+And `VERCEL_OIDC_TOKEN` is short-lived — once it expires the failure changes to
+`authentication_error`, and `npx eve link` refreshes it.
+
+### Run
 
 ```bash
-npx eve deploy
+npm run dev
+```
+
+Serves the Next.js chat and the eve agent together on http://localhost:3000. This is the one to use day to day. It reads `.env.local` at startup, so a key added while it is running needs a restart.
+
+### Every npm script, and when you would run it
+
+| Script | What it does | When |
+|---|---|---|
+| `npm run dev` | Next.js chat plus the eve agent on :3000 | Normal development |
+| `npm run dev:eve` | The same agent as a terminal REPL, no browser | Checking agent behaviour when the UI is irrelevant |
+| `npm test` | 141 unit tests over the pure modules. No model, no network, about two seconds | Before committing; after touching anything under `agent/lib/` or `lib/` |
+| `npm run test:watch` | The same tests, re-run on save | While editing one of those modules |
+| `npm run typecheck` | `tsc --noEmit` across the project | Before committing. Nothing else type-checks: `next dev` and `tsx` strip types without checking them, so a type error otherwise surfaces at runtime |
+| `npm run eval` | The 14 behavioural evals against the whole agent | After changing `agent/instructions.md`, a tool, or the model. **Costs model requests** — see the quota note above, and pass `-- --max-concurrency 1` |
+| `npm run build` | Production Next.js build | To confirm it compiles before deploying |
+| `npm start` | Serves the build from `npm run build` | Checking the production build locally; not needed for development |
+| `npm run build:eve` | Compiles just the agent — tools, instructions, channels — without Next.js | Fastest check that a new tool compiles: seconds, rather than a full Next build |
+| `npm run start:eve` | Starts the agent built by `build:eve` | Running the agent without the web UI |
+| `npm run deploy` | `eve deploy` — deploys to Vercel production, linking the project first if needed | Shipping. Read the environment-variable trap below first, and note that this rewrites `.env.local` |
+
+Two pairs that are easy to confuse: `dev` and `dev:eve` both run the agent, but only `dev` serves the web chat; `build` is Next.js, while `build:eve` is the agent alone.
+
+## Deploying, and the environment-variable trap
+
+```bash
+npm run deploy
 ```
 
 **Vercel captures environment variables when a deployment is created, not when a
@@ -248,31 +293,6 @@ what they are:
 - **The pro models return `429` with `limit: 0`**, which reads like a rate limit
   but means the free tier does not include them at all. Only the flash models
   are usable without billing.
-
-### Using the Vercel AI Gateway instead
-
-The gateway route still works, and is what the eval results below were measured
-on. Set **`AI_GATEWAY_API_KEY`** in `.env.local`, or run `npx eve link` to pull a
-Vercel project's credential into it, and set a gateway model id in
-`agent/agent.ts` (`model: "zai/glm-5.2"` — a plain string, no import).
-
-Two things to know if you go that way. The Vercel account behind the credential
-needs AI Gateway billing enabled; with no payment method on file every model call
-fails with `customer_verification_required` while the app itself looks fine.
-And `VERCEL_OIDC_TOKEN` is short-lived — once it expires the failure changes to
-`authentication_error`, and `npx eve link` refreshes it.
-
-### Run
-
-```bash
-npm run dev
-```
-
-Serves the Next.js chat and the eve agent together on http://localhost:3000. For the terminal REPL instead of the web UI:
-
-```bash
-npm run dev:eve
-```
 
 ## Tests
 
