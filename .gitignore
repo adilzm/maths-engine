@@ -21,3 +21,6 @@ dist
 corpus/*
 !corpus/README.md
 ingest-log.jsonl
+
+# Working notes and issue drafts, if the tooling recreates them.
+.scratch/

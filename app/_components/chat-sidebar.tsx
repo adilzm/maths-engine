@@ -51,8 +51,9 @@ export function ChatSidebar({ activeSessionId }: { readonly activeSessionId?: st
 
     try {
       // Retire the session server-side so it can take no further turns. This
-      // does NOT erase the conversation — see .scratch/multi-chat/spec.md. The
-      // dialog wording below is deliberately honest about that.
+      // does NOT erase the conversation: eve exposes no endpoint that deletes a
+      // transcript, so the history remains server-side and only becomes
+      // unreachable. The dialog wording below is deliberately honest about that.
       await fetch(`/eve/v1/session/${encodeURIComponent(pendingDelete.id)}/reset`, {
         body: JSON.stringify({ reason: "Removed by the user" }),
         headers: { "Content-Type": "application/json" },
