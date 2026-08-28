@@ -242,6 +242,8 @@ Serves the Next.js chat and the eve agent together on http://localhost:3000. Thi
 | `npm test` | 141 unit tests over the pure modules. No model, no network, about two seconds | Before committing; after touching anything under `agent/lib/` or `lib/` |
 | `npm run test:watch` | The same tests, re-run on save | While editing one of those modules |
 | `npm run typecheck` | `tsc --noEmit` across the project | Before committing. Nothing else type-checks: `next dev` and `tsx` strip types without checking them, so a type error otherwise surfaces at runtime |
+| `npm run lint` | Biome's recommended lint rules. Reports only, changes nothing | Before committing. Currently clean, so anything it prints is new |
+| `npm run lint:fix` | The same, applying the fixes it can make safely | After `lint` flags something mechanical |
 | `npm run eval` | The 14 behavioural evals against the whole agent | After changing `agent/instructions.md`, a tool, or the model. **Costs model requests** — see the quota note above, and pass `-- --max-concurrency 1` |
 | `npm run build` | Production Next.js build | To confirm it compiles before deploying |
 | `npm start` | Serves the build from `npm run build` | Checking the production build locally; not needed for development |
@@ -252,7 +254,7 @@ Serves the Next.js chat and the eve agent together on http://localhost:3000. Thi
 | `npm run query "…"` | Searches the corpus and prints the passages with scores | Checking retrieval. **Costs no model requests**, so use this rather than the chat while testing the corpus |
 | `npm run deploy` | `eve deploy` — deploys to Vercel production, linking the project first if needed | Shipping. Read the environment-variable trap below first, and note that this rewrites `.env.local` |
 
-Two pairs that are easy to confuse: `dev` and `dev:eve` both run the agent, but only `dev` serves the web chat; `build` is Next.js, while `build:eve` is the agent alone.
+Formatting is not enforced: Biome's formatter is switched off in `biome.json`, so `lint` never rewrites your layout. Two pairs that are easy to confuse: `dev` and `dev:eve` both run the agent, but only `dev` serves the web chat; `build` is Next.js, while `build:eve` is the agent alone.
 
 ## Setting up document search
 

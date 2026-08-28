@@ -33,19 +33,23 @@ function headers() {
   return { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" };
 }
 
-async function call(path: string, init?: RequestInit) {
+/** The caller names the shape it expects; the envelope is always the same. */
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const { base } = cloudflareCredentials();
   const res = await fetch(`${base}${path}`, { headers: headers(), ...init });
-  const json = (await res.json()) as { success?: boolean; errors?: unknown; result?: any };
+  const json = (await res.json()) as { success?: boolean; errors?: unknown; result?: T };
   if (!res.ok || json.success !== true) {
     throw new Error(`Cloudflare ${res.status} on ${path}: ${JSON.stringify(json.errors ?? json)}`);
+  }
+  if (json.result === undefined) {
+    throw new Error(`Cloudflare returned success with no result for ${path}`);
   }
   return json.result;
 }
 
 /** Embed a batch of strings. Returns one vector per input, in order. */
 export async function embed(texts: string[]): Promise<number[][]> {
-  const result = await call(`/ai/run/${EMBED_MODEL}`, {
+  const result = await call<{ data: number[][] }>(`/ai/run/${EMBED_MODEL}`, {
     body: JSON.stringify({ text: texts }),
     method: "POST",
   });
@@ -64,8 +68,12 @@ export async function upsert(records: readonly VectorRecord[]): Promise<{ mutati
     headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/x-ndjson" },
     method: "POST",
   });
-  const json = (await res.json()) as { success?: boolean; errors?: unknown; result?: any };
-  if (!res.ok || json.success !== true) {
+  const json = (await res.json()) as {
+    success?: boolean;
+    errors?: unknown;
+    result?: { mutationId: string };
+  };
+  if (!res.ok || json.success !== true || !json.result) {
     throw new Error(`Vectorize upsert ${res.status}: ${JSON.stringify(json.errors ?? json)}`);
   }
   return json.result;
@@ -77,7 +85,11 @@ export async function info(): Promise<{
   processedUpToMutation: string | null;
 }> {
   const { index } = cloudflareCredentials();
-  return call(`/vectorize/v2/indexes/${index}/info`);
+  return call<{
+    dimensions: number;
+    vectorCount: number;
+    processedUpToMutation: string | null;
+  }>(`/vectorize/v2/indexes/${index}/info`);
 }
 
 /**
@@ -102,7 +114,7 @@ export async function waitForMutation(mutationId: string, timeoutMs = 180_000): 
 }
 
 export async function createIndex(name: string, description: string) {
-  return call("/vectorize/v2/indexes", {
+  return call<unknown>("/vectorize/v2/indexes", {
     body: JSON.stringify({ config: { dimensions: DIMENSIONS, metric: METRIC }, description, name }),
     method: "POST",
   });
@@ -116,7 +128,7 @@ export async function createIndex(name: string, description: string) {
  */
 export async function createMetadataIndex(property: string) {
   const { index } = cloudflareCredentials();
-  return call(`/vectorize/v2/indexes/${index}/metadata_index/create`, {
+  return call<unknown>(`/vectorize/v2/indexes/${index}/metadata_index/create`, {
     body: JSON.stringify({ indexType: "string", propertyName: property }),
     method: "POST",
   });
@@ -124,6 +136,8 @@ export async function createMetadataIndex(property: string) {
 
 export async function listMetadataIndexes(): Promise<{ propertyName: string }[]> {
   const { index } = cloudflareCredentials();
-  const result = await call(`/vectorize/v2/indexes/${index}/metadata_index/list`);
+  const result = await call<{ metadataIndexes?: { propertyName: string }[] }>(
+    `/vectorize/v2/indexes/${index}/metadata_index/list`,
+  );
   return result.metadataIndexes ?? [];
 }

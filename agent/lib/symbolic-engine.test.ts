@@ -134,7 +134,7 @@ describe("every operation", () => {
   });
 
   it("rejects an over-length expression", () => {
-    const tooLong = "x + ".repeat(100) + "x";
+    const tooLong = `${"x + ".repeat(100)}x`;
     expect(() => runSymbolic({ operation: "simplify", expression: tooLong })).toThrow(/limit is 300/i);
   });
 

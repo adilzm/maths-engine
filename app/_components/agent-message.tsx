@@ -267,6 +267,7 @@ function AttachmentPart({ part }: { readonly part: EveFilePart }) {
   const body = (
     <span className="flex max-w-sm items-center gap-3 rounded-md border bg-background/60 p-2 text-sm">
       {isImage ? (
+        /* biome-ignore lint/performance/noImgElement: part.url is a data or blob URL from the composer, which next/image cannot optimise, and this is a 48px thumbnail of the user's own upload. */
         <img alt={label} className="size-12 shrink-0 rounded-sm object-cover" src={part.url} />
       ) : (
         <span className="flex size-10 shrink-0 items-center justify-center rounded-sm bg-muted text-muted-foreground">
