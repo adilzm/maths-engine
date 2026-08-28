@@ -180,10 +180,18 @@ API key](https://aistudio.google.com/apikey):
 GOOGLE_GENERATIVE_AI_API_KEY=...
 ```
 
-Create `.env.local` in the project root and put it there. No template is
-committed, because `.gitignore` excludes `.env*` wholesale and that pattern is
-worth keeping intact — so the file is yours to create. That variable name is the
-one `@ai-sdk/google` reads by default, so nothing else needs configuring.
+Copy the committed template and fill it in:
+
+```bash
+cp .env.example .env.local
+```
+
+`.env.example` lists every variable with a note on what it is for and where to
+get it, and holds no values. `.gitignore` excludes `.env*`, with a single
+negation so the example itself is tracked — `.env.local` stays ignored, and must.
+
+`GOOGLE_GENERATIVE_AI_API_KEY` is the variable name `@ai-sdk/google` reads by
+default, so nothing else needs configuring.
 
 Document search needs three more, from the Cloudflare account holding the
 Vectorize index:

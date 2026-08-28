@@ -11,3 +11,7 @@ dist
 
 .vercel
 .env*
+
+# The example file is committed on purpose: placeholders only, no real values.
+# This negation must sit after the last .env* pattern above to take effect.
+!.env.example
