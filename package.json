@@ -8,19 +8,23 @@
   },
   "scripts": {
     "build": "next build",
+    "build:eve": "eve build",
+    "create-index": "tsx --env-file-if-exists=.env.local scripts/create-index.ts",
     "deploy": "eve deploy",
     "dev": "next dev",
+    "dev:eve": "eve dev",
     "eval": "eve eval",
+    "ingest": "tsx --env-file-if-exists=.env.local scripts/ingest.ts",
+    "query": "tsx --env-file-if-exists=.env.local scripts/query.ts",
+    "start": "next start",
+    "start:eve": "eve start",
     "test": "vitest run",
     "test:watch": "vitest",
-    "start": "next start",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build:eve": "eve build",
-    "dev:eve": "eve dev",
-    "start:eve": "eve start"
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.54",
+    "@firecrawl/pdf-inspector": "^1.17.0",
     "@radix-ui/react-use-controllable-state": "1.2.2",
     "@shikijs/core": "3.23.0",
     "@shikijs/engine-javascript": "3.23.0",
@@ -57,6 +61,7 @@
     "@types/node": "24.x",
     "@types/react": "19.2.15",
     "@types/react-dom": "19.2.3",
+    "tsx": "^4.23.12",
     "typescript": "6.0.3",
     "vitest": "^4.1.11"
   },

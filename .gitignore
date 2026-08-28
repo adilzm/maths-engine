@@ -15,3 +15,9 @@ dist
 # The example file is committed on purpose: placeholders only, no real values.
 # This negation must sit after the last .env* pattern above to take effect.
 !.env.example
+
+# The corpus is your own documents, and the ones this was built against are
+# copyrighted exam papers. Ignore everything in there except the instructions.
+corpus/*
+!corpus/README.md
+ingest-log.jsonl

@@ -1,7 +1,7 @@
 /**
- * Retrieval over the Cloudflare Vectorize index built by the RAG pipeline in
- * the sibling gai-rag-skeleton project, whose scripts/cf.ts and scripts/query.ts
- * remain the reference implementation.
+ * Retrieval over the Cloudflare Vectorize index that scripts/ingest.ts builds.
+ * Adapted from the reference pipeline at
+ * https://github.com/HamadaFMahdi/gai-rag-skeleton
  *
  * Two things must match the ingest side exactly, or retrieval silently returns
  * nonsense rather than failing: the embedding model, since a different model
@@ -62,7 +62,7 @@ export type SearchResult = {
  * an import-time throw would take down the whole agent - including the four
  * maths tools that need no Cloudflare access - instead of failing this one tool.
  */
-function credentials() {
+export function cloudflareCredentials() {
   const accountId = process.env.CF_ACCOUNT_ID;
   const apiToken = process.env.CF_API_TOKEN;
   const index = process.env.CF_VECTORIZE_INDEX;
@@ -88,7 +88,7 @@ function credentials() {
 
 /** Embed one string. Returns the 768-float vector. */
 async function embedQuestion(question: string): Promise<number[]> {
-  const { apiToken, base } = credentials();
+  const { apiToken, base } = cloudflareCredentials();
 
   const res = await fetch(`${base}/ai/run/${EMBED_MODEL}`, {
     body: JSON.stringify({ text: [question] }),
@@ -133,7 +133,7 @@ async function queryIndex(
   vector: number[],
   filter?: Record<string, unknown>,
 ): Promise<readonly RetrievedChunk[]> {
-  const { apiToken, base, index } = credentials();
+  const { apiToken, base, index } = cloudflareCredentials();
 
   const res = await fetch(`${base}/vectorize/v2/indexes/${index}/query`, {
     body: JSON.stringify({

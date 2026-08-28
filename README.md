@@ -80,9 +80,10 @@ Primality is deterministic trial division, not a probabilistic test — Carmicha
 ### `search_documents`
 
 Retrieval over a Cloudflare Vectorize index of real exam material — Edexcel
-A-level mark schemes and the subject specification. The pipeline that built the
-index lives in a separate project (`gai-rag-skeleton`); this tool is only the
-query half, ported from that project's `scripts/cf.ts` and `scripts/query.ts`.
+A-level mark schemes and the subject specification. The index is built by
+`scripts/ingest.ts` in this repo, adapted from the reference pipeline at
+[HamadaFMahdi/gai-rag-skeleton](https://github.com/HamadaFMahdi/gai-rag-skeleton).
+See **Setting up document search** below; no documents are committed here.
 
 | | |
 |---|---|
@@ -157,7 +158,7 @@ One honest caveat on the list above: composition sometimes reaches further than 
 
 - **Node.js 24+** (the `engines` field pins the major version).
 - **A Gemini API key**, free, from [aistudio.google.com/apikey](https://aistudio.google.com/apikey). The chat does not run without one.
-- **Optionally, a Cloudflare Vectorize index** — only for `search_documents`. There is no corpus in this repo and no shared index: you build your own, pointed at your own documents, with the ingest pipeline at [HamadaFMahdi/gai-rag-skeleton](https://github.com/HamadaFMahdi/gai-rag-skeleton). Skip it entirely and the other four tools work normally; `search_documents` then fails with a message naming the variables it wanted.
+- **Optionally, a Cloudflare account** — only for `search_documents`. The free tier covers everything here. Skip it entirely and the other four tools work normally; `search_documents` then fails with a message naming the variables it wanted. Setting it up is its own section below.
 
   Four things about that index have to match, and every one of them fails **silently** rather than erroring:
 
@@ -246,9 +247,98 @@ Serves the Next.js chat and the eve agent together on http://localhost:3000. Thi
 | `npm start` | Serves the build from `npm run build` | Checking the production build locally; not needed for development |
 | `npm run build:eve` | Compiles just the agent — tools, instructions, channels — without Next.js | Fastest check that a new tool compiles: seconds, rather than a full Next build |
 | `npm run start:eve` | Starts the agent built by `build:eve` | Running the agent without the web UI |
+| `npm run create-index` | Creates the Vectorize index and the metadata index the per-file filter needs | Once, when setting up document search. Safe to re-run |
+| `npm run ingest` | Chunks, embeds and upserts everything in `corpus/` | After adding documents. Resumable, and only ever adds — see "Changing the corpus later" |
+| `npm run query "…"` | Searches the corpus and prints the passages with scores | Checking retrieval. **Costs no model requests**, so use this rather than the chat while testing the corpus |
 | `npm run deploy` | `eve deploy` — deploys to Vercel production, linking the project first if needed | Shipping. Read the environment-variable trap below first, and note that this rewrites `.env.local` |
 
 Two pairs that are easy to confuse: `dev` and `dev:eve` both run the agent, but only `dev` serves the web chat; `build` is Next.js, while `build:eve` is the agent alone.
+
+## Setting up document search
+
+Optional. Without it the four maths tools work and `search_documents` reports the
+variables it is missing.
+
+**No documents are committed here, and there is no shared index.** The corpus this
+was built against is Pearson Edexcel exam material, which is copyrighted — you
+download your own copies and index them yourself. `corpus/` is gitignored except
+for its README, so dropping PDFs in cannot commit them by accident.
+
+### 1. A Cloudflare API token
+
+From [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens),
+Create Token → Custom token, with two **account**-scoped permissions:
+
+- **Workers AI: Read** — embeds the text
+- **Vectorize: Edit** — creates the index and writes to it
+
+Under Account Resources, include your own account. No zone resources. Copy the
+token when it appears; the dashboard will not show it again. Your account ID is on
+the right of the dashboard home page.
+
+Both go in `.env.local`, along with a name of your choosing for the index:
+
+```
+CF_ACCOUNT_ID=...
+CF_API_TOKEN=...
+CF_VECTORIZE_INDEX=maths-docs
+```
+
+A permission that is missing comes back as a generic `Authentication error`, so a
+token that verifies as valid can still be scoped wrongly. If `create-index` fails
+on auth, check the two permissions before regenerating anything.
+
+### 2. Create the index
+
+```bash
+npm run create-index
+```
+
+Creates the Vectorize index with the 768 dimensions and cosine metric the
+embedding model requires, then adds a metadata index on `source` so the tool can
+filter to one document. Safe to re-run: it reports what already exists rather than
+failing.
+
+Order matters here. A metadata index only applies to vectors upserted **after** it
+exists, so running this before the first ingest is the difference between a
+working per-file filter and one that silently returns nothing.
+
+### 3. Get the documents
+
+`corpus/README.md` has the detail. In short: the **Edexcel A-level Mathematics
+(9MA0) specification**, plus the **examiner mark schemes** for ten or so past
+papers, both free from Pearson's qualification page. Drop them in `corpus/`.
+
+That README also explains what retrieves badly and why — a formula booklet is
+close to useless once extracted, and mark schemes surface examiner commentary
+rather than working — which is worth reading before choosing documents.
+
+### 4. Ingest
+
+```bash
+npm run ingest
+```
+
+Chunks each document at 500 words with 50 of overlap, embeds in batches of 20,
+upserts, then waits for the index to catch up — which takes 20–90 seconds and is
+not optional. Vectorize becomes queryable a few vectors at a time, so a search run
+too early answers confidently from a half-populated index.
+
+Resumable: each chunk is written to `ingest-log.jsonl` as it lands, and a re-run
+skips anything already there. If it dies partway through, run it again.
+
+Then check it works, which costs no model requests:
+
+```bash
+npm run query "how are method marks awarded"
+```
+
+### Changing the corpus later
+
+Ingest only ever **adds**. Deleting a document leaves its vectors in the index;
+replacing one while keeping its filename changes nothing, because the log has
+already recorded those chunk ids as done. To rebuild, delete the vectors from the
+index and delete `ingest-log.jsonl`, then ingest again.
 
 ## Deploying, and the environment-variable trap
 
